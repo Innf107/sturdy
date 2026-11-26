@@ -7,9 +7,9 @@ import sturdy.effect.failure.{CollectedFailures, ConcreteFailure, Failure}
 import sturdy.effect.userinput.CUserInput
 import sturdy.fix.Contextual
 import sturdy.fix.StackConfig.StackedStates
-import sturdy.values.adts.{ADTConstructor, ADTConstructorOps, ADTMatching, CombineToppedADTConstructor, ConcreteADTConstructorOps, ConcreteADTMatching, LiftedADTConstructorOps, ToppedADTConstructorOps, ToppedADTMatching}
+import sturdy.values.adts.{ADTConstructor, ADTConstructorOps, ADTMatching, JoinToppedADTConstructor, WidenToppedADTConstructor, ConcreteADTConstructorOps, ConcreteADTMatching, LiftedADTConstructorOps, ToppedADTConstructorOps, ToppedADTMatching}
 import sturdy.{fix, values}
-import sturdy.values.{Abstractly, Finite, Join, Powerset, Top, Topped, given}
+import sturdy.values.{Abstractly, Combine, Finite, Join, MaybeChanged, Powerset, Top, Topped, Widen, Widening, given}
 import sturdy.values.booleans.{BooleanBranching, given}
 import sturdy.values.closures.{Closure, ClosureOps, given}
 import sturdy.values.integer.{IntegerOps, given}
@@ -63,7 +63,16 @@ object ConstantInterpreter extends Interpreter:
       ValueADTMatching
         (using ToppedADTMatching[String, Value, Type, ADTConstructor[String, Value], Value])
 
-    given joinValue : Join[Value] = implicitly
+    given joinValue : Join[Value] with
+      def apply(v1: Value, v2: Value): MaybeChanged[Value] =
+        CombineValue(using implicitly, implicitly, JoinToppedADTConstructor(using joinValue))(v1, v2)
+
+    given widenValue: Widen[Value] with
+      def apply(v1: Value, v2: Value): MaybeChanged[Value] =
+        CombineValue(using implicitly, implicitly, WidenToppedADTConstructor(using widenValue))(v1, v2)
+
+    given combineClosure[W <: Widening]: Combine[VClosure, W] with
+      def apply(_c1 : VClosure, _c2 : VClosure): MaybeChanged[VClosure] = ???
 
     override val input: CUserInput[Value] = new CUserInput(nextInput)
     override val environment = new ConcreteCyclicEnvironment[String, Value](Map.empty)

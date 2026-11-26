@@ -6,7 +6,7 @@ import sturdy.effect.environment.Environment
 import sturdy.values.MaybeChanged.{Changed, Unchanged}
 import sturdy.values.Top.top
 import sturdy.values.Topped.Actual
-import sturdy.values.{Combine, Join, MaybeChanged, Top, Topped, Widening}
+import sturdy.values.{Combine, Join, MaybeChanged, Top, Topped, Widen, Widening}
 
 final class ToppedADTConstructorOps[Name, V, VADTConstructor]
 (using ops: ADTConstructorOps[Name, V, VADTConstructor]) extends ADTConstructorOps[Name, V, Topped[VADTConstructor]] {
@@ -41,7 +41,7 @@ final class ToppedADTMatching[Name, V, VType, VADTConstructor, R]
   override def matchFailure(): R = ???
 }
 
-given CombineToppedADTConstructor[Name, V, W <: Widening](using Combine[V, W]) : Combine[Topped[ADTConstructor[Name, V]], W] with
+given JoinToppedADTConstructor[Name, V](using Join[V]) : Join[Topped[ADTConstructor[Name, V]]] with
   def apply(toppedConstructor1: Topped[ADTConstructor[Name, V]], toppedConstructor2: Topped[ADTConstructor[Name, V]]): MaybeChanged[Topped[ADTConstructor[Name, V]]] = {
     (toppedConstructor1, toppedConstructor2) match
       case (Actual(constructor1), Actual(constructor2)) if constructor1.name == constructor2.name =>
@@ -53,6 +53,14 @@ given CombineToppedADTConstructor[Name, V, W <: Widening](using Combine[V, W]) :
           Changed(Actual(ADTConstructor(name, arguments)))
         else
           Unchanged(Actual(ADTConstructor(name, arguments)))
+      case (Topped.Top, Topped.Top) => Unchanged(Topped.Top)
+      case _ => Changed(Topped.Top)
+  }
+
+// TODO: this is probably too aggressive
+given WidenToppedADTConstructor[Name, V](using Widen[V]) : Widen[Topped[ADTConstructor[Name, V]]] with
+  def apply(toppedConstructor1: Topped[ADTConstructor[Name, V]], toppedConstructor2: Topped[ADTConstructor[Name, V]]): MaybeChanged[Topped[ADTConstructor[Name, V]]] = {
+    (toppedConstructor1, toppedConstructor2) match
       case (Topped.Top, Topped.Top) => Unchanged(Topped.Top)
       case _ => Changed(Topped.Top)
   }
