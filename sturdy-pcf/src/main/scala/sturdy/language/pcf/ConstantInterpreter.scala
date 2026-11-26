@@ -5,8 +5,9 @@ import sturdy.effect.EffectStack
 import sturdy.effect.environment.{Box, ClosableEnvironment, ConcreteCyclicEnvironment}
 import sturdy.effect.failure.{CollectedFailures, ConcreteFailure, Failure}
 import sturdy.effect.userinput.CUserInput
+import sturdy.fix.Contextual
 import sturdy.fix.StackConfig.StackedStates
-import sturdy.values.adts.{ADTConstructor, ADTConstructorOps, ADTMatching, ConcreteADTConstructorOps, ConcreteADTMatching, LiftedADTConstructorOps, ToppedADTConstructorOps, ToppedADTMatching}
+import sturdy.values.adts.{ADTConstructor, ADTConstructorOps, ADTMatching, CombineToppedADTConstructor, ConcreteADTConstructorOps, ConcreteADTMatching, LiftedADTConstructorOps, ToppedADTConstructorOps, ToppedADTMatching}
 import sturdy.{fix, values}
 import sturdy.values.{Abstractly, Finite, Join, Powerset, Top, Topped, given}
 import sturdy.values.booleans.{BooleanBranching, given}
@@ -61,7 +62,9 @@ object ConstantInterpreter extends Interpreter:
     override val adtMatching: ADTMatching[String, Value, Type, Value, Value] =
       ValueADTMatching
         (using ToppedADTMatching[String, Value, Type, ADTConstructor[String, Value], Value])
-    
+
+    given joinValue : Join[Value] = implicitly
+
     override val input: CUserInput[Value] = new CUserInput(nextInput)
     override val environment = new ConcreteCyclicEnvironment[String, Value](Map.empty)
 
@@ -73,4 +76,3 @@ object ConstantInterpreter extends Interpreter:
           fix.iter.innermost[Exp, Value, Unit](StackedStates())
         )
       ).fixpoint
-

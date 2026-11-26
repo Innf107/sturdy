@@ -17,4 +17,4 @@ addOptions = lam option1. lam option2.
         }
     }
 
-main = addOptions(subtractNonNegative(2)(1))(subtractNonNegative(4)(3))
+main = addOptions(subtractNonNegative(read())(1))(subtractNonNegative(4)(3))

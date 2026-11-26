@@ -44,10 +44,11 @@ trait Interpreter:
       case Constructor(constructor) => constructor
       case _ => Failure(TypeError, s"Expected ADTConstructor but got $this")
 
-  given CombineValue[W <: Widening](using Combine[VInt, W], Combine[VClosure, W]): Combine[Value, W] with
+  given CombineValue[W <: Widening](using Combine[VInt, W], Combine[VClosure, W], Combine[VADTConstructor, W]): Combine[Value, W] with
     override def apply(v1: Value, v2: Value): MaybeChanged[Value] = (v1, v2) match
       case (Value.Int(i1), Value.Int(i2)) => Combine(i1, i2).map(Value.Int.apply)
       case (Value.Closure(c1), Value.Closure(c2)) => Combine(c1, c2).map(Value.Closure.apply)
+      case (Value.Constructor(c1), Value.Constructor(c2)) => Combine(c1, c2).map(Value.Constructor.apply)
 
   given PartiaOrderValue(using PartialOrder[VInt], PartialOrder[VClosure]): PartialOrder[Value] with
     override def lteq(x: Value, y: Value): Boolean = (x, y) match

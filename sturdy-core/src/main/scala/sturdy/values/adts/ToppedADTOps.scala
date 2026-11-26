@@ -1,10 +1,12 @@
 package sturdy.values.adts
 
-import sturdy.data.{MakeJoined, MayJoin, joinComputations}
+import sturdy.data.{MakeJoined, MayJoin, joinComputations, joinWithFailure}
 import sturdy.effect.EffectStack
 import sturdy.effect.environment.Environment
+import sturdy.values.MaybeChanged.{Changed, Unchanged}
 import sturdy.values.Top.top
-import sturdy.values.{Join, Top, Topped}
+import sturdy.values.Topped.Actual
+import sturdy.values.{Combine, Join, MaybeChanged, Top, Topped, Widening}
 
 final class ToppedADTConstructorOps[Name, V, VADTConstructor]
 (using ops: ADTConstructorOps[Name, V, VADTConstructor]) extends ADTConstructorOps[Name, V, Topped[VADTConstructor]] {
@@ -39,3 +41,18 @@ final class ToppedADTMatching[Name, V, VType, VADTConstructor, R]
   override def matchFailure(): R = ???
 }
 
+given CombineToppedADTConstructor[Name, V, W <: Widening](using Combine[V, W]) : Combine[Topped[ADTConstructor[Name, V]], W] with
+  def apply(toppedConstructor1: Topped[ADTConstructor[Name, V]], toppedConstructor2: Topped[ADTConstructor[Name, V]]): MaybeChanged[Topped[ADTConstructor[Name, V]]] = {
+    (toppedConstructor1, toppedConstructor2) match
+      case (Actual(constructor1), Actual(constructor2)) if constructor1.name == constructor2.name =>
+        val name = constructor1.name
+        val maybeChangedArguments = constructor1.arguments.zip(constructor2.arguments).map(Combine.apply)
+        val hasChanged = maybeChangedArguments.exists(_.hasChanged)
+        val arguments = maybeChangedArguments.map(_.get)
+        if hasChanged then
+          Changed(Actual(ADTConstructor(name, arguments)))
+        else
+          Unchanged(Actual(ADTConstructor(name, arguments)))
+      case (Topped.Top, Topped.Top) => Unchanged(Topped.Top)
+      case _ => Changed(Topped.Top)
+  }
