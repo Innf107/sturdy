@@ -7,7 +7,8 @@ import sturdy.effect.failure.{CollectedFailures, ConcreteFailure, Failure}
 import sturdy.effect.userinput.CUserInput
 import sturdy.fix.Contextual
 import sturdy.fix.StackConfig.StackedStates
-import sturdy.values.adts.{ADTConstructor, ADTConstructorOps, ADTMatching, JoinToppedADTConstructor, WidenToppedADTConstructor, ConcreteADTConstructorOps, ConcreteADTMatching, LiftedADTConstructorOps, ToppedADTConstructorOps, ToppedADTMatching}
+import sturdy.util.Lazy
+import sturdy.values.adts.{ADTConstructor, ADTConstructorOps, ADTMatching, ConcreteADTConstructorOps, ConcreteADTMatching, JoinToppedADTConstructor, LiftedADTConstructorOps, ToppedADTConstructorOps, ToppedADTMatching, WidenToppedADTConstructor}
 import sturdy.{fix, values}
 import sturdy.values.{Abstractly, Combine, Finite, Join, MaybeChanged, Powerset, Top, Topped, Widen, Widening, given}
 import sturdy.values.booleans.{BooleanBranching, given}
@@ -43,6 +44,9 @@ object ConstantInterpreter extends Interpreter:
         }.toMap
         val acl = Closure(cl.params, cl.body, aenv)
         Value.Closure(Powerset(acl))
+      case ConcreteInterpreter.Value.Constructor(ADTConstructor(name, arguments)) =>
+        val abstractArguments = arguments.map(apply)
+        Value.Constructor(Topped.Actual(ADTConstructor(name, abstractArguments)))
 
   class Instance(nextInput: () => Value) extends GenericInstance:
     override def jv: NoJoin[Value] = implicitly
@@ -63,13 +67,9 @@ object ConstantInterpreter extends Interpreter:
       ValueADTMatching
         (using ToppedADTMatching[String, Value, Type, ADTConstructor[String, Value], Value])
 
-    given joinValue : Join[Value] with
-      def apply(v1: Value, v2: Value): MaybeChanged[Value] =
-        CombineValue(using implicitly, implicitly, JoinToppedADTConstructor(using joinValue))(v1, v2)
+    given joinValue : Join[Value] = CombineValue(using implicitly, implicitly, JoinToppedADTConstructor(using Lazy(joinValue)))
 
-    given widenValue: Widen[Value] with
-      def apply(v1: Value, v2: Value): MaybeChanged[Value] =
-        CombineValue(using implicitly, implicitly, WidenToppedADTConstructor(using widenValue))(v1, v2)
+    given widenValue: Widen[Value] = CombineValue(using implicitly, implicitly, WidenToppedADTConstructor(using Lazy(widenValue)))
 
     given combineClosure[W <: Widening]: Combine[VClosure, W] with
       def apply(_c1 : VClosure, _c2 : VClosure): MaybeChanged[VClosure] = ???

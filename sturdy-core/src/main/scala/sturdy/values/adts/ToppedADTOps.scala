@@ -3,6 +3,8 @@ package sturdy.values.adts
 import sturdy.data.{MakeJoined, MayJoin, joinComputations, joinWithFailure}
 import sturdy.effect.EffectStack
 import sturdy.effect.environment.Environment
+import sturdy.effect.failure.Failure
+import sturdy.util.Lazy
 import sturdy.values.MaybeChanged.{Changed, Unchanged}
 import sturdy.values.Top.top
 import sturdy.values.Topped.Actual
@@ -16,7 +18,7 @@ final class ToppedADTConstructorOps[Name, V, VADTConstructor]
 }
 
 final class ToppedADTMatching[Name, V, VType, VADTConstructor, R]
-(using ops: ADTMatching[Name, V, VType, VADTConstructor, R], typedTop: TypedTop[VType, V])
+(using ops: ADTMatching[Name, V, VType, VADTConstructor, R], typedTop: TypedTop[VType, V], failure: Failure)
 (using EffectStack, Join[R]) extends ADTMatching[Name, V, VType, Topped[VADTConstructor], R] {
 
   override def matches[J[_] <: MayJoin[_]](scrutinee: Topped[VADTConstructor],
@@ -38,15 +40,15 @@ final class ToppedADTMatching[Name, V, VType, VADTConstructor, R]
 
         joinComputations(evalMatchingBranch())(otherwise)
 
-  override def matchFailure(): R = ???
+  override def matchFailure(): R = failure(MatchFailure, "")
 }
 
-given JoinToppedADTConstructor[Name, V](using Join[V]) : Join[Topped[ADTConstructor[Name, V]]] with
+given JoinToppedADTConstructor[Name, V](using join: Lazy[Join[V]]) : Join[Topped[ADTConstructor[Name, V]]] with
   def apply(toppedConstructor1: Topped[ADTConstructor[Name, V]], toppedConstructor2: Topped[ADTConstructor[Name, V]]): MaybeChanged[Topped[ADTConstructor[Name, V]]] = {
     (toppedConstructor1, toppedConstructor2) match
       case (Actual(constructor1), Actual(constructor2)) if constructor1.name == constructor2.name =>
         val name = constructor1.name
-        val maybeChangedArguments = constructor1.arguments.zip(constructor2.arguments).map(Combine.apply)
+        val maybeChangedArguments = constructor1.arguments.zip(constructor2.arguments).map(join.force.apply)
         val hasChanged = maybeChangedArguments.exists(_.hasChanged)
         val arguments = maybeChangedArguments.map(_.get)
         if hasChanged then
@@ -58,7 +60,7 @@ given JoinToppedADTConstructor[Name, V](using Join[V]) : Join[Topped[ADTConstruc
   }
 
 // TODO: this is probably too aggressive
-given WidenToppedADTConstructor[Name, V](using Widen[V]) : Widen[Topped[ADTConstructor[Name, V]]] with
+given WidenToppedADTConstructor[Name, V](using Lazy[Widen[V]]) : Widen[Topped[ADTConstructor[Name, V]]] with
   def apply(toppedConstructor1: Topped[ADTConstructor[Name, V]], toppedConstructor2: Topped[ADTConstructor[Name, V]]): MaybeChanged[Topped[ADTConstructor[Name, V]]] = {
     (toppedConstructor1, toppedConstructor2) match
       case (Topped.Top, Topped.Top) => Unchanged(Topped.Top)

@@ -2,10 +2,12 @@ package sturdy.values.adts
 
 import sturdy.data.MayJoin
 import sturdy.effect.environment.Environment
-import sturdy.effect.failure.Failure
+import sturdy.effect.failure.{Failure, FailureKind}
 import sturdy.values.{Combine, Widening}
 
 case class ADTConstructor[Name, +V](name: Name, arguments: Seq[V])
+
+object MatchFailure extends FailureKind
 
 trait ADTConstructorOps[Name, V, VADTConstructor] {
   def constructor(constructor: ADTConstructor[Name, V]): VADTConstructor
