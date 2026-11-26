@@ -19,6 +19,7 @@ import scala.collection.immutable.List
 
 enum PCFFailure extends FailureKind:
   case UnboundVariable
+  case UnboundConstructor
   case TypeError
   case NoMatchingPattern
 
@@ -35,7 +36,7 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
   val branchOps: BooleanBranching[V, V]
   val closureOps: ClosureOps[String, Exp, Env, V, V]
   val adtConstructorOps: ADTConstructorOps[String, V, V]
-  val adtMatching: ADTMatching[String, V, V, V]
+  val adtMatching: ADTMatching[String, V, Type, V, V]
 
   // effect operations
   val failure: Failure
@@ -61,6 +62,7 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
   // interpreter
 
   private var toplevelDefs: Map[String, Exp] = Map()
+  private var dataConstructorParameterTypes: Map[String, Seq[Type]] = Map()
 
   def eval_open(e: Exp)(using Fixed): V = e match
     case Exp.Var(name) =>
@@ -110,7 +112,11 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
       val scrutineeValue = eval(scrutineeExpr)
 
       def evalClause(clause: MatchClause, next: () => V): () => V = () => {
-        adtMatching.matches(scrutineeValue, clause.constructor, clause.parameters, environment, eval(clause.body), next())
+        val parameterTypes = dataConstructorParameterTypes.get(clause.constructor) match
+          case Some(types) => types
+          case None => failure(UnboundConstructor, clause.constructor)
+        val parameters = clause.parameters.zip(parameterTypes)
+        adtMatching.matches(scrutineeValue, clause.constructor, parameters, environment, eval(clause.body), next())
       }
 
       // We need to use an explicit function here to stop once we hit a clause that matches.
@@ -121,6 +127,11 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
   def eval(e: Exp)(using rec: Fixed): V = rec(e)
 
   def evalProgram(p: Program): V = external {
+    dataConstructorParameterTypes =
+      for (_dataType, declarations) <- p.typeDeclarations
+          ConstructorDeclaration(dataConstructor, parameterTypes) <- declarations
+      yield (dataConstructor, parameterTypes)
+
     p.definitions.get("main") match
       case None => throw new IllegalArgumentException(s"Program without main expression")
       case Some(exp) =>

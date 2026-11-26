@@ -1,0 +1,15 @@
+
+data Tree = {
+    Empty[],
+    Node[Tree, Int, Tree]
+}
+
+sum = rec f. lam tree. case tree of {
+    Empty[] -> 0,
+    Node[left, value, right] -> f(left) + value + f(right)
+}
+
+build = rec f. lam height.
+    if (height > 0) (Node[f(height - 1), height, f (height - 1)])
+    else (Empty[])
+main = sum(build(5))

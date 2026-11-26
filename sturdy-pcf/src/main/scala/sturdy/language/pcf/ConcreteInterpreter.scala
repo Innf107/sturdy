@@ -39,7 +39,7 @@ object ConcreteInterpreter extends Interpreter:
     override val branchOps: BooleanBranching[Value, Value] = implicitly
     override val closureOps: ClosureOps[String, Exp, Env, Value, Value] = implicitly
     override val adtConstructorOps: ADTConstructorOps[String, Value, Value] = implicitly
-    override val adtMatching: ADTMatching[String, Value, Value, Value] = implicitly
+    override val adtMatching: ADTMatching[String, Value, Type, Value, Value] = implicitly
 
     override val input: CUserInput[Value] = new CUserInput(nextInput)
     override val environment = new ConcreteCyclicEnvironment[String, Value](Map.empty)

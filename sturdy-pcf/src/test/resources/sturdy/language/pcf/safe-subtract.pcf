@@ -1,0 +1,20 @@
+
+data Option = {
+    None[],
+    Some[Int]
+}
+
+subtractNonNegative = lam x. lam y.
+    if (y > x) None[]
+    else Some[x - y]
+
+addOptions = lam option1. lam option2.
+    case option1 of {
+        None[] -> None[],
+        Some[x] -> case option2 of {
+            None[] -> None[],
+            Some[y] -> Some[x + y]
+        }
+    }
+
+main = addOptions(subtractNonNegative(2)(1))(subtractNonNegative(4)(3))

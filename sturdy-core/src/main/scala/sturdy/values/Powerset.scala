@@ -76,3 +76,6 @@ given powersetOptionSound[C, A](using s: Soundness[C, A]): Soundness[Option[C], 
   override def isSound(c: Option[C], as: Powerset[A]): IsSound = c match
       case None => IsSound.Sound
       case Some(c) => Soundness.isSound(c, as)
+
+given powersetTop[A]: Top[Powerset[A]] with
+  override def top: Powerset[A] = ???

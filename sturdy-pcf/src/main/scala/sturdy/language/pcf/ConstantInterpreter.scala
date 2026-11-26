@@ -6,9 +6,9 @@ import sturdy.effect.environment.{Box, ClosableEnvironment, ConcreteCyclicEnviro
 import sturdy.effect.failure.{CollectedFailures, ConcreteFailure, Failure}
 import sturdy.effect.userinput.CUserInput
 import sturdy.fix.StackConfig.StackedStates
-import sturdy.values.adts.{ADTConstructor, ADTConstructorOps, ADTMatching, ConcreteADTConstructorOps, LiftedADTConstructorOps, ToppedADTConstructorOps, ToppedADTMatching, ConcreteADTMatching}
+import sturdy.values.adts.{ADTConstructor, ADTConstructorOps, ADTMatching, ConcreteADTConstructorOps, ConcreteADTMatching, LiftedADTConstructorOps, ToppedADTConstructorOps, ToppedADTMatching}
 import sturdy.{fix, values}
-import sturdy.values.{Abstractly, Finite, Join, Powerset, Topped, given}
+import sturdy.values.{Abstractly, Finite, Join, Powerset, Top, Topped, given}
 import sturdy.values.booleans.{BooleanBranching, given}
 import sturdy.values.closures.{Closure, ClosureOps, given}
 import sturdy.values.integer.{IntegerOps, given}
@@ -58,10 +58,10 @@ object ConstantInterpreter extends Interpreter:
     override val adtConstructorOps: ADTConstructorOps[String, Value, Value] =
       ValueADTConstructorOps(using ToppedADTConstructorOps[String, Value, ADTConstructor[String, Value]])
 
-    override val adtMatching: ADTMatching[String, Value, Value, Value] =
+    override val adtMatching: ADTMatching[String, Value, Type, Value, Value] =
       ValueADTMatching
-        (using ToppedADTMatching[String, Value, ADTConstructor[String, Value], Value])
-
+        (using ToppedADTMatching[String, Value, Type, ADTConstructor[String, Value], Value])
+    
     override val input: CUserInput[Value] = new CUserInput(nextInput)
     override val environment = new ConcreteCyclicEnvironment[String, Value](Map.empty)
 

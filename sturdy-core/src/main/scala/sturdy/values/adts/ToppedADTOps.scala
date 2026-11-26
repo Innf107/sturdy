@@ -13,13 +13,13 @@ final class ToppedADTConstructorOps[Name, V, VADTConstructor]
     Topped.Actual(ops.constructor(constructor))
 }
 
-final class ToppedADTMatching[Name, V, VADTConstructor, R]
-(using ops: ADTMatching[Name, V, VADTConstructor, R])
-(using EffectStack, Join[R], Top[V]) extends ADTMatching[Name, V, Topped[VADTConstructor], R] {
+final class ToppedADTMatching[Name, V, VType, VADTConstructor, R]
+(using ops: ADTMatching[Name, V, VType, VADTConstructor, R], typedTop: TypedTop[VType, V])
+(using EffectStack, Join[R]) extends ADTMatching[Name, V, VType, Topped[VADTConstructor], R] {
 
   override def matches[J[_] <: MayJoin[_]](scrutinee: Topped[VADTConstructor],
                                            matchedName: Name,
-                                           matchedParameters: Seq[Name],
+                                           matchedParameters: Seq[(Name, VType)],
                                            environment: Environment[Name, V, J],
                                            ifMatches: => R,
                                            otherwise: => R): R =
@@ -28,8 +28,8 @@ final class ToppedADTMatching[Name, V, VADTConstructor, R]
         ops.matches(actualScrutinee, matchedName, matchedParameters, environment, ifMatches, otherwise)
       case Topped.Top =>
         def evalMatchingBranch() = environment.scoped {
-          for parameter <- matchedParameters do {
-            environment.bind(parameter, top)
+          for (parameter, parameterType) <- matchedParameters do {
+            environment.bind(parameter, typedTop(parameterType))
           }
           ifMatches
         }

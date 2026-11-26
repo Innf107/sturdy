@@ -36,6 +36,9 @@ object Parser:
     val KREAD = "read"
     val KCASE = "case"
     val KOF = "of"
+    val KDATA = "data"
+    val KINT = "Int"
+    val KBOOL = "Bool"
   }
   import LanguageKeywords.*
 
@@ -46,7 +49,8 @@ object Parser:
     KREC,
     KREAD,
     KCASE,
-    KOF
+    KOF,
+    KDATA,
   )
 
   def keyword(s: String): P[Unit] =
@@ -69,6 +73,9 @@ object Parser:
 
   def inBraces[A](p: P0[A]): P[A] =
     op('{') *> p <* op('}')
+
+  def inBrackets[A](p: P0[A]): P[A] =
+    op('[') *> p <* op(']')
 
   def list0[A](p: P[A]): P0[List[A]] =
     p.repSep0(op(','))
@@ -96,15 +103,26 @@ object Parser:
 
   val variable: P[Exp] = identifier.map(Exp.Var.apply)
 
+  lazy val caseExpression: P[Exp] =
+    (keyword(KCASE) *> recExpression ~ (keyword(KOF) *> inBraces(list0(
+      (identifier ~ inBrackets(list0(identifier)) ~ (op("->") *> recExpression))
+        .map(tuple => {
+          val ((constructor, parameters), body) = tuple
+          MatchClause(constructor, parameters, body)
+        })
+    )))).map(Exp.Match.apply)
+
   lazy val atom: P[Exp] =
-    (variable <* P.not(P.char('('))).backtrack |
+    (variable <* P.not(P.char('(') | P.char('['))).backtrack |
     (keyword(KREAD) *> inParens(P.unit)).map(_ => Exp.Read) |
     (keyword(KLAM) *> identifier ~ (op('.') *> recExpression)).map(Exp.Lam.apply) |
     (keyword(KREC) *> identifier ~ (op('.') *> recExpression)).map(Exp.Rec.apply) |
     (keyword(KIF) *> inParens(recExpression) ~ recExpression ~ (keyword(KELSE) *> recExpression))
       .map { case ((c, t), e) => Exp.If(c, t, e) } |
     spaced(Numbers.signedIntString.map(s => Exp.Num(s.toInt))) |
+    caseExpression |
     inParens(recExpression) |
+    (identifier ~ inBrackets(list0(recExpression))).backtrack.map(Exp.Constructor.apply) |
     ((variable | inParens(recExpression)) ~ inParens(recExpression).rep).map(es => es._2.foldLeft(es._1)(Exp.App.apply))
 
   lazy val term: P[Exp] =
@@ -124,8 +142,24 @@ object Parser:
       (op("==") *> P.defer(expression)).map(e2 => Exp.BinOpApp(BinOp.Eq, _, e2))
     ).?).map(maybeBinOp)
 
-  val toplevel: P[(String, Exp)] =
-    identifier ~ (op('=').backtrack *> expression)
+  val baseType: P[Type] =
+    keyword("KInt").map(_ => Type.Int)
+    | keyword("KBool").map(_ => Type.Bool)
+    | identifier.map(Type.DataType.apply)
+
+  lazy val type_ : P[Type] = {
+    (baseType ~ (op("->") *> P.defer(type_)).?).map {
+      case (left, None) => left
+      case (left, Some(right)) => Type.Function(left, right)
+    }
+  }
+
+  val constructorDeclaration: P[ConstructorDeclaration] =
+    (identifier ~ inBrackets(list0(type_))).map(ConstructorDeclaration.apply)
+
+  val declaration: P[Declaration] =
+    (identifier ~ (op('=').backtrack *> expression)).map(Declaration.VariableDefinition.apply)
+    | (keyword("data") *> identifier ~ (op('=') *> inBraces (list0(constructorDeclaration)))).map(Declaration.DataTypeDefinition.apply)
 
   val program: P0[Program] =
-    whitespaces0 *> toplevel.rep0.map(Program.apply) <* P.end
+    whitespaces0 *> declaration.rep0.map(Program.apply) <* P.end

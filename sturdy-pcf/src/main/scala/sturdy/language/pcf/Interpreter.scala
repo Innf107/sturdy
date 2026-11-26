@@ -3,8 +3,8 @@ package sturdy.language.pcf
 import sturdy.data.MayJoin
 import sturdy.effect.environment.Environment
 import sturdy.effect.failure.Failure
-import sturdy.values.adts.{ADTConstructorOps, ADTMatching, LiftedADTConstructorOps, LiftedADTMatching}
-import sturdy.values.{Combine, MaybeChanged, PartialOrder, Widen, Widening}
+import sturdy.values.adts.{ADTConstructorOps, ADTMatching, LiftedADTConstructorOps, LiftedADTMatching, TypedTop}
+import sturdy.values.{Combine, MaybeChanged, PartialOrder, Top, Widen, Widening}
 import sturdy.values.booleans.BooleanBranching
 import sturdy.values.booleans.LiftedBooleanBranching
 import sturdy.values.closures.ClosureOps
@@ -72,8 +72,14 @@ trait Interpreter:
     new LiftedClosureOps(_.asClosure, Value.Closure.apply)
   given ValueADTConstructorOps(using ADTConstructorOps[String, Value, VADTConstructor]): ADTConstructorOps[String, Value, Value] =
     new LiftedADTConstructorOps(Value.Constructor.apply)
-  given ValueADTMatching(using Failure, ADTMatching[String, Value, VADTConstructor, Value]): ADTMatching[String, Value, Value, Value] =
+  given ValueADTMatching(using ADTMatching[String, Value, Type, VADTConstructor, Value], Failure): ADTMatching[String, Value, Type, Value, Value] =
     new LiftedADTMatching(_.asConstructor)
+  given ValueTypedTop(using Top[VInt], Top[VClosure], Top[VBoolean], Top[VADTConstructor]): TypedTop[Type, Value] with
+    def apply(valueType: Type): Value = valueType match
+      case Type.Int => Value.Int(Top.top)
+      case Type.Bool => Value.Int(Top.top)
+      case Type.Function(_, _) => Value.Closure(Top.top)
+      case Type.DataType(name) => Value.Constructor(Top.top)
 
   type Instance <: GenericInstance
   abstract class GenericInstance extends GenericInterpreter[Value, Env, J]:
