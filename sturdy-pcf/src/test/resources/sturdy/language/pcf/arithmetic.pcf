@@ -1,5 +1,5 @@
 
-add = lam x. lam y. x + y
-sub = lam x. lam y. x - y
+add = lam x: Int. lam y: Int. x + y
+sub = lam x: Int. lam y: Int. x - y
 
 main = 1 + 2 - 3 * 4 + 5

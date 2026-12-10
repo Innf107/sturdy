@@ -4,11 +4,11 @@ data Option = {
     Some[Int]
 }
 
-subtractNonNegative = lam x. lam y.
-    if (y > x) None[]
+subtractNonNegative = lam x: Int. lam y: Int.
+    if (y > x) then None[]
     else Some[x - y]
 
-addOptions = lam option1. lam option2.
+addOptions = lam option1: Option. lam option2: Option.
     case option1 of {
         None[] -> None[],
         Some[x] -> case option2 of {

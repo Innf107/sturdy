@@ -1,12 +1,12 @@
 
-add = lam x. lam y. x + y
+add = lam x: Int. lam y: Int. x + y
 add5 = add(5)
 add53 = add5(3)
 add10 = add(10)
-sub1 = lam z. add(z)(-1)
+sub1 = lam z: Int. add(z)(-1)
 
-fact = lam zero. rec f. lam n.
-  if (n == 0) 1
+fact = lam zero: Int. rec f: Int -> Int. lam n: Int.
+  if (n == 0) then 1
   else n * f(sub1(n))
 
 main = fact(0)(5) + add53

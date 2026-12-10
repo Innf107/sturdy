@@ -7,12 +7,14 @@ import sturdy.values.Finite
 enum Exp extends Labeled:
   case Var(name: String)
   case Num(n: Int)
+  case True
+  case False
   case BinOpApp(op: BinOp, e1: Exp, e2: Exp)
   case Read
   case If(cond: Exp, thn: Exp, els: Exp)
-  case Lam(x: String, body: Exp)
+  case Lam(x: String, paramType: Type, body: Exp)
   case App(fun: Exp, arg: Exp)
-  case Rec(f: String, body: Exp)
+  case Rec(f: String, recType: Type, body: Exp)
   case Constructor(name: String, arguments: Seq[Exp])
   case Match(scrutinee: Exp, cases: Seq[MatchClause])
 

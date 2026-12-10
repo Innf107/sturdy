@@ -1,5 +1,5 @@
 
-f = lam x. x
+f = lam x: Int. x
 
 a = read()
 b = read() + 3

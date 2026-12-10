@@ -1,0 +1,11 @@
+data BinaryTree = {
+    Leaf[Int],
+    Node[BinaryTree, BinaryTree]
+}
+
+main = sum(Node[Node[Leaf[1], Leaf[2]], Leaf[3]])
+
+sum = lam t: BinaryTree. case t of {
+    Leaf[x] -> x,
+    Node[t1, t2] -> (sum(t1)) + (sum(t2))
+}

@@ -7,10 +7,9 @@ import sturdy.effect.environment.CyclicEnvironment
 import sturdy.effect.failure.{Failure, FailureKind}
 import sturdy.effect.userinput.UserInput
 import sturdy.fix
-import sturdy.util.{IntLabel, Labeled}
 import sturdy.values.Finite
-import sturdy.values.adts.{ADTConstructor, ADTConstructorOps, ADTMatching}
-import sturdy.values.booleans.BooleanBranching
+import sturdy.values.adts.ADTOps
+import sturdy.values.booleans.{BooleanBranching, BooleanOps}
 import sturdy.values.closures.ClosureOps
 import sturdy.values.integer.IntegerOps
 import sturdy.values.ordering.{EqOps, OrderingOps}
@@ -31,12 +30,12 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
 
   // value operations
   val intOps: IntegerOps[Int, V]
+  val boolOps: BooleanOps[V]
   val eqOps: EqOps[V, V]
   val orderingOps: OrderingOps[V, V]
   val branchOps: BooleanBranching[V, V]
   val closureOps: ClosureOps[String, Exp, Env, V, V]
-  val adtConstructorOps: ADTConstructorOps[String, V, V]
-  val adtMatching: ADTMatching[String, V, Type, V, V]
+  val adtOps: ADTOps[String, V, V]
 
   // effect operations
   val failure: Failure
@@ -72,6 +71,8 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
         )
       )
     case Exp.Num(n) => intOps.integerLit(n)
+    case Exp.True => boolOps.boolLit(true)
+    case Exp.False => boolOps.boolLit(false)
     case Exp.BinOpApp(op, e1, e2) =>
       val v1 = eval(e1)
       val v2 = eval(e2)
@@ -85,7 +86,7 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
     case Exp.If(cond, thn, els) =>
       val c = eval(cond)
       branchOps.boolBranch(c, eval(thn), eval(els))
-    case Exp.Lam(x, body) =>
+    case Exp.Lam(x, _, body) =>
       val env = environment.closeEnvironment
       closureOps.closureValue(x, body, env)
     case Exp.App(fun, arg) =>
@@ -99,30 +100,25 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
           eval(body)
         }
       }
-    case Exp.Rec(f, body) =>
+    case Exp.Rec(f, _, body) =>
       lazy val rec: V = {
         environment.bindLazy(f, rec)
         eval(body)
       }
       rec
-    case Exp.Constructor(constructorName, arguments) =>
-      val argumentValues = arguments.map(eval)
-      adtConstructorOps.constructor(ADTConstructor(constructorName, argumentValues))
+    case Exp.Constructor(name, arguments) =>
+      adtOps.constructor(name, arguments.map(eval))
     case Exp.Match(scrutineeExpr, cases) =>
       val scrutineeValue = eval(scrutineeExpr)
-
-      def evalClause(clause: MatchClause, next: () => V): () => V = () => {
-        val parameterTypes = dataConstructorParameterTypes.get(clause.constructor) match
-          case Some(types) => types
-          case None => failure(UnboundConstructor, clause.constructor)
-        val parameters = clause.parameters.zip(parameterTypes)
-        adtMatching.matches(scrutineeValue, clause.constructor, parameters, environment, eval(clause.body), next())
-      }
-
-      // We need to use an explicit function here to stop once we hit a clause that matches.
-      // In particular, we should avoid evaluating adtMatching.matchFailure() too early since
-      // that will throw an exception in the concrete interpreter.
-      cases.foldRight(() => adtMatching.matchFailure())(evalClause)()
+      val funcs : Seq[(String, Seq[V] => V)] = cases.map(c => c.constructor -> {
+        (args : Seq[V]) =>
+          //Should not be a problem if the program is well-typed: assert(args.size == c.parameters.size)
+          environment.scoped {
+            c.parameters.zip(args).foreach((x, v) => environment.bind(x, v))
+            eval(c.body)
+          }
+      })
+      adtOps.matches(scrutineeValue, funcs)
 
   def eval(e: Exp)(using rec: Fixed): V = rec(e)
 

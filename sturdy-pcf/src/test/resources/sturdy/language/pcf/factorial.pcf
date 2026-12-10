@@ -1,6 +1,6 @@
 
-fact = rec f. lam n.
-  if (n == 0) 1
+fact = rec f: Int -> Int. lam n: Int.
+  if (n == 0) then 1
   else n * f(n - 1)
 
 main = fact(read())
