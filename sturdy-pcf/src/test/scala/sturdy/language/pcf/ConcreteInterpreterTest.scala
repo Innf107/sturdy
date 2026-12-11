@@ -28,7 +28,7 @@ class ConcreteInterpreterTest extends AnyFlatSpec, Matchers:
     val sourceCode = file.getLines().mkString("\n")
     file.close()
     val program = Parser.parse(sourceCode)
-    if (program.definitions.contains("main")) {
+    if (program.definitions.contains(VarID("main"))) {
       val interp = new ConcreteInterpreter.Instance(() => ConcreteInterpreter.Value.Int(5))
       val result = interp.failure.fallible(interp.evalProgram(program))
       println(result)

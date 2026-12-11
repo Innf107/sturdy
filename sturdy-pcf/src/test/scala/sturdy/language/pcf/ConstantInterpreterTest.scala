@@ -37,16 +37,16 @@ class ConstantInterpreterTest extends AnyFlatSpec, Matchers:
     val sourceCode = file.getLines().mkString("\n")
     file.close()
     val program = Parser.parse(sourceCode)
-    if (program.definitions.contains("main")) {
+    if (program.definitions.contains(VarID("main"))) {
       val interp = new ConcreteInterpreter.Instance(() => ConcreteInterpreter.Value.Int(5))
       val result = interp.failure.fallible(interp.evalProgram(program))
 
-      //val ainterp = new ConstantInterpreter.Instance(() => ConstantInterpreter.Value.Int(Topped.Top))
-      //val aresult = ainterp.failure.fallible(ainterp.evalProgram(program))
+      val ainterp = new ConstantInterpreter.Instance(() => ConstantInterpreter.Value.Int(Topped.Top))
+      val aresult = ainterp.failure.fallible(ainterp.evalProgram(program))
 
-      //summon[Abstractly[ConcreteInterpreter.Value, ConstantInterpreter.Value]]
-      //assertResult(IsSound.Sound, p.getFileName)(Soundness.isSound(result, aresult))
-//      assertResult(IsSound.Sound, p.getFileName)(Soundness.isSound(interp, ainterp))
+      // summon[Abstractly[ConcreteInterpreter.Value, ConstantInterpreter.Value]]
+      // assertResult(IsSound.Sound, p.getFileName)(Soundness.isSound(result, aresult))
+      // assertResult(IsSound.Sound, p.getFileName)(Soundness.isSound(interp, ainterp))
 
-      //println(aresult)
+      println(aresult)
     }
