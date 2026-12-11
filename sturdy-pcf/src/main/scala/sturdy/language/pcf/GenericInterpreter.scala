@@ -3,12 +3,11 @@ package sturdy.language.pcf
 import sturdy.data.MayJoin
 import sturdy.effect.{EffectList, EffectStack}
 import sturdy.effect.environment.ClosableEnvironment
-import sturdy.effect.environment.CyclicEnvironment
 import sturdy.effect.failure.{Failure, FailureKind}
 import sturdy.effect.userinput.UserInput
 import sturdy.fix
 import sturdy.values.Finite
-import sturdy.values.adts.ADTOps
+import sturdy.values.adts.{ADTOps, TypedTop}
 import sturdy.values.booleans.{BooleanBranching, BooleanOps}
 import sturdy.values.closures.ClosureOps
 import sturdy.values.integer.IntegerOps
@@ -16,8 +15,12 @@ import sturdy.values.ordering.{EqOps, OrderingOps}
 
 import scala.collection.immutable.List
 
+
+enum StaticErrorException extends Exception:
+  case UnboundVariable(msg: String)
+  case MalformedPattern(msg: String)
+
 enum PCFFailure extends FailureKind:
-  case UnboundVariable
   case UnboundConstructor
   case TypeError
   case NoMatchingPattern
@@ -34,16 +37,16 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
   val eqOps: EqOps[V, V]
   val orderingOps: OrderingOps[V, V]
   val branchOps: BooleanBranching[V, V]
-  val closureOps: ClosureOps[String, Exp, Env, V, V]
-  val adtOps: ADTOps[String, V, V]
+  val closureOps: ClosureOps[VarID, Exp, Env, V, V]
+  val adtOps: ADTOps[ConstructorID, V, V]
 
   // effect operations
   val failure: Failure
-  val environment: CyclicEnvironment[String, V, J] with ClosableEnvironment[String, V, Env, J]
+  val environment: ClosableEnvironment[VarID, V, Env, J]
   val input: UserInput[V]
 
   val effectStack: EffectStack = new EffectStack(EffectList(failure, environment, input))
-
+  
   given EffectStack = effectStack
 
   // joins
@@ -60,14 +63,14 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
 
   // interpreter
 
-  private var toplevelDefs: Map[String, Exp] = Map()
-  private var dataConstructorParameterTypes: Map[String, Seq[Type]] = Map()
+  private var toplevelDefs: Map[VarID, Exp] = Map()
+  private var dataConstructorParameterTypes: Map[ConstructorID, Seq[Type]] = Map()
 
   def eval_open(e: Exp)(using Fixed): V = e match
     case Exp.Var(name) =>
       environment.lookup(name).getOrElse(
         toplevelDefs.get(name).map(eval).getOrElse(
-          failure(UnboundVariable, name)
+          throw StaticErrorException.UnboundVariable(s"Variable ${name.name} is unbound")
         )
       )
     case Exp.Num(n) => intOps.integerLit(n)
@@ -92,27 +95,25 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
     case Exp.App(fun, arg) =>
       val cl = eval(fun)
       closureOps.invokeClosure(cl) {
-        case (x, body, env) => environment.scoped {
+        case (self, x, body, env) => environment.scoped {
           val a = eval(arg)
           environment.loadClosedEnvironment(env)
+          self.foreach(f => environment.bind(f, cl))
           environment.bind(x, a)
-          // TODO enter
           eval(body)
         }
       }
-    case Exp.Rec(f, _, body) =>
-      lazy val rec: V = {
-        environment.bindLazy(f, rec)
-        eval(body)
-      }
-      rec
+    case Exp.Rec(f, _, Exp.Lam(x, _, body)) =>
+      closureOps.recClosureValue(f, x, body, environment.closeEnvironment)
+    case Exp.Rec(_, _, body) =>
+      eval(body)
     case Exp.Constructor(name, arguments) =>
       adtOps.constructor(name, arguments.map(eval))
     case Exp.Match(scrutineeExpr, cases) =>
       val scrutineeValue = eval(scrutineeExpr)
-      val funcs : Seq[(String, Seq[V] => V)] = cases.map(c => c.constructor -> {
+      val funcs : Seq[(ConstructorID, Seq[V] => V)] = cases.map(c => c.constructor -> {
         (args : Seq[V]) =>
-          //Should not be a problem if the program is well-typed: assert(args.size == c.parameters.size)
+          if (args.size != c.parameters.size) then throw StaticErrorException.MalformedPattern("")
           environment.scoped {
             c.parameters.zip(args).foreach((x, v) => environment.bind(x, v))
             eval(c.body)
@@ -128,7 +129,7 @@ trait GenericInterpreter[V, Env, J[_] <: MayJoin[_]]:
           ConstructorDeclaration(dataConstructor, parameterTypes) <- declarations
       yield (dataConstructor, parameterTypes)
 
-    p.definitions.get("main") match
+    p.definitions.get(VarID("main")) match
       case None => throw new IllegalArgumentException(s"Program without main expression")
       case Some(exp) =>
         toplevelDefs = p.definitions

@@ -1,81 +1,59 @@
-//package sturdy.language.pcf
-//
-//import sturdy.data.{NoJoin, given}
-//import sturdy.effect.EffectStack
-//import sturdy.effect.environment.{Box, ClosableEnvironment, ConcreteCyclicEnvironment}
-//import sturdy.effect.failure.{CollectedFailures, ConcreteFailure, Failure}
-//import sturdy.effect.userinput.CUserInput
-//import sturdy.fix.Contextual
-//import sturdy.fix.StackConfig.StackedStates
-//import sturdy.util.Lazy
-//import sturdy.values.adts.{ADT, ADTConstructor, ADTConstructorOps, ADTMatching, ConcreteADTConstructorOps, ConcreteADTMatching, JoinToppedADTConstructor, LiftedADTConstructorOps, ToppedADTConstructorOps, ToppedADTMatching, WidenToppedADTConstructor}
-//import sturdy.{fix, values}
-//import sturdy.values.{Abstractly, Combine, Finite, Join, MaybeChanged, Powerset, Top, Topped, Widen, Widening, given}
-//import sturdy.values.booleans.{BooleanBranching, BooleanOps, given}
-//import sturdy.values.closures.{Closure, ClosureOps, given}
-//import sturdy.values.integer.{IntegerOps, given}
-//import sturdy.values.ordering.{EqOps, OrderingOps, given}
-//
-//object ConstantInterpreter extends Interpreter:
-//  override type J[A] = NoJoin[A]
-//  override type VInt = Topped[Int]
-//  override type VBoolean = Topped[Boolean]
-//  override type VClosure = Powerset[Closure[String, Exp, Env]]
-//  override type VADTConstructor = Topped[ADT[String, Value]]
-//  // todo finite closure representation, maybe: Map[Lam, Env]
-//  override type Env = Map[String, Box[Value]]
-//  
-//
-//  given Abstractly[ConcreteInterpreter.Value, Value] with
-//    override def apply(c: ConcreteInterpreter.Value): Value = c match
-//      case ConcreteInterpreter.Value.Int(i) => Value.Int(Topped.Actual(i))
-//      case ConcreteInterpreter.Value.Bool(b) => Value.Bool(Topped.Actual(b))
-//      case ConcreteInterpreter.Value.Closure(cl) =>
-//        val aenv: Env = cl.env.view.mapValues {
-//          case Box.Eager(v) => Box.Eager(this.apply(v))
-//          case Box.Lazy(v) => Box.Lazy(() => this.apply(v()))
-//        }.toMap
-//        val acl = Closure(cl.params, cl.body, aenv)
-//        Value.Closure(Powerset(acl))
-//      case ConcreteInterpreter.Value.Constructor(ADTConstructor(name, arguments)) =>
-//        val abstractArguments = arguments.map(apply)
-//        Value.Constructor(Topped.Actual(ADTConstructor(name, abstractArguments)))
-//
-//  class Instance(nextInput: () => Value) extends GenericInstance:
-//    override def jv: NoJoin[Value] = implicitly
-//
-//    override val failure: CollectedFailures[PCFFailure] = new CollectedFailures[PCFFailure]
-//
-//    given Failure = failure
-//
-//    override val intOps: IntegerOps[Int, Value] = implicitly
-//    override val boolOps: BooleanOps[Value] = implicitly
-//    override val eqOps: EqOps[Value, Value] = implicitly
-//    override val orderingOps: OrderingOps[Value, Value] = implicitly
-//    override val branchOps: BooleanBranching[Value, Value] = implicitly
-//    override val closureOps: ClosureOps[String, Exp, Env, Value, Value] = implicitly
-//    override val adtConstructorOps: ADTConstructorOps[String, Value, Value] =
-//      ValueADTConstructorOps(using ToppedADTConstructorOps[String, Value, ADTConstructor[String, Value]])
-//
-//    override val adtMatching: ADTMatching[String, Value, Type, Value, Value] =
-//      ValueADTMatching
-//        (using ToppedADTMatching[String, Value, Type, ADTConstructor[String, Value], Value])
-//
-//    given joinValue : Join[Value] = CombineValue(using implicitly, implicitly, implicitly, JoinToppedADTConstructor(using Lazy(joinValue)))
-//
-//    given widenValue: Widen[Value] = CombineValue(using implicitly, implicitly, implicitly, WidenToppedADTConstructor(using Lazy(widenValue)))
-//
-//    given combineClosure[W <: Widening]: Combine[VClosure, W] with
-//      def apply(_c1 : VClosure, _c2 : VClosure): MaybeChanged[VClosure] = ???
-//
-//    override val input: CUserInput[Value] = new CUserInput(nextInput)
-//    override val environment = new ConcreteCyclicEnvironment[String, Value](Map.empty)
-//
-//    given Finite[VClosure] with {}
-//
-//    override val fixpoint =
-//      fix.filter[Exp, Value](_.isInstanceOf[Exp.App],
-//        fix.notContextSensitive(
-//          fix.iter.innermost[Exp, Value, Unit](StackedStates())
-//        )
-//      ).fixpoint
+package sturdy.language.pcf
+
+import sturdy.data.{MayJoin, WithJoin, mapJoin, given}
+import sturdy.effect.EffectStack
+import sturdy.effect.environment.AbstractEnvironment
+import sturdy.effect.failure.{CollectedFailures, Failure}
+import sturdy.effect.userinput.CUserInput
+import sturdy.fix.StackConfig.StackedStates
+import sturdy.util.{Lazy, lazily}
+import sturdy.values.adts.{ADT, ADTOps, TypedTop, given}
+import sturdy.{fix, values}
+import sturdy.values.{Combine, Finite, Join, MaybeChanged, PartialOrder, Structural, Top, Topped, Widen, Widening, given}
+import sturdy.values.booleans.{BooleanBranching, BooleanOps, given}
+import sturdy.values.closures.{Closure, ClosureOps, given}
+import sturdy.values.integer.{IntegerOps, given}
+import sturdy.values.ordering.{EqOps, OrderingOps, given}
+
+object ConstantInterpreter extends Interpreter:
+  override type J[A] = WithJoin[A]
+  override type VInt = Topped[Int]
+  override type VBoolean = Topped[Boolean]
+  override type VADTConstructor = Topped[ADT[ConstructorID, Value]]
+  override type Env = Map[VarID, Value]
+  override type VClosure = Topped[Closure[VarID, Exp, Env]]
+
+  given Structural[Env] with {}
+
+  override def topVInt: Topped[Int] = Topped.Top
+  override def topVBoolean: Topped[Boolean] = Topped.Top
+  override def topVClosure: Topped[Closure[VarID, Exp, Map[VarID, Value]]] = Topped.Top
+  override def topVADTConstructor: Topped[ADT[ConstructorID, ConstantInterpreter.Value]] = Topped.Top
+
+  class Instance(nextInput: () => Value) extends GenericInstance:
+    override def jv: J[Value] = implicitly
+
+    given Lazy[Join[Value]] = lazily(implicitly)
+    given Lazy[Widen[Value]] = lazily(implicitly)
+
+    override val failure: CollectedFailures[PCFFailure] = new CollectedFailures[PCFFailure]
+
+    given Failure = failure
+
+    override val intOps: IntegerOps[Int, Value] = implicitly
+    override val boolOps: BooleanOps[Value] = implicitly
+    override val eqOps: EqOps[Value, Value] = implicitly
+    override val orderingOps: OrderingOps[Value, Value] = implicitly
+    override val branchOps: BooleanBranching[Value, Value] = implicitly
+    override val closureOps: ClosureOps[VarID, Exp, Env, Value, Value] = implicitly
+    override val adtOps: ADTOps[ConstructorID, Value, Value] = implicitly
+
+    override val input: CUserInput[Value] = new CUserInput(nextInput)
+    override val environment = new AbstractEnvironment[VarID, Value](Map.empty)
+
+    override val fixpoint =
+      fix.filter[Exp, Value](_.isInstanceOf[Exp.App],
+        fix.notContextSensitive(
+          fix.iter.innermost[Exp, Value, Unit](StackedStates())
+        )
+      ).fixpoint
