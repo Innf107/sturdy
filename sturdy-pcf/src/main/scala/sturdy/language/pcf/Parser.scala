@@ -67,10 +67,10 @@ object Parser:
   val letterDigit: P[Unit] = P.charIn(('a' to 'z') ++ ('A' to 'Z') ++ ('0' to '9')).void
 
   /** Variable identifiers: start with a lowercase letter. */
-  val lowerId: P[String] =
+  val lowerId: P[VarID] =
     (lowerLetter ~ letterDigit.rep0)
       .string
-      .filter(s => !keywords.contains(s)).backtrack
+      .filter(s => !keywords.contains(s)).backtrack.map(VarID.apply)
 
   /** Type / identifiers (including constructors): start with an uppercase letter. */
   val upperId: P[String] =
@@ -78,7 +78,7 @@ object Parser:
       .string
       .filter(s => !typeKeywords.contains(s)).backtrack
 
-  val identifier: P[String] = spaced(lowerId)
+  val identifier: P[VarID] = spaced(lowerId)
   val typeName: P[String] = spaced(upperId)
 
   def inParens[A](p: P0[A]): P[A] =
@@ -126,7 +126,7 @@ object Parser:
       (typeName ~ inBrackets(list0(identifier)) ~ (op("->") *> recExpression))
         .map(tuple => {
           val ((constructor, parameters), body) = tuple
-          MatchClause(constructor, parameters, body)
+          MatchClause(ConstructorID(constructor), parameters, body)
         })
     )))).map(Exp.Match.apply)
 
@@ -145,7 +145,7 @@ object Parser:
       spaced(Numbers.signedIntString.map(s => Exp.Num(s.toInt))) |
       caseExpression |
       inParens(recExpression) |
-      (typeName ~ inBrackets(list0(recExpression))).backtrack.map(Exp.Constructor.apply)
+      (typeName ~ inBrackets(list0(recExpression))).backtrack.map((name, args) => Exp.Constructor(ConstructorID(name), args))
 
   /** A primary expression followed by any number of parenthesized arguments: `f(x)(y)`, `(lam x. x)(5)`. */
   lazy val atom: P[Exp] =
@@ -168,7 +168,7 @@ object Parser:
   lazy val baseType: P[Type] =
     keyword("Int").as(Type.Int) |
       keyword("Bool").as(Type.Bool) |
-      typeName.map(Type.DataType.apply) |
+      typeName.map(TypeID.apply).map(Type.DataType.apply) |
       inParens(P.defer(type_))
 
   lazy val type_ : P[Type] =
@@ -178,12 +178,12 @@ object Parser:
     }
 
   val constructorDeclaration: P[ConstructorDeclaration] =
-    (typeName ~ inBrackets(list0(type_))).map(ConstructorDeclaration.apply)
+    (typeName ~ inBrackets(list0(type_))).map((name, typeArgs) => ConstructorDeclaration(ConstructorID(name), typeArgs))
 
 
   val declaration: P[Declaration] =
     (identifier ~ (op('=').backtrack *> expression)).map(Declaration.VariableDefinition.apply)
-      | (keyword(KDATA) *> typeName ~ (op('=') *> inBraces(list0(constructorDeclaration)))).map(Declaration.DataTypeDefinition.apply)
+      | (keyword(KDATA) *> typeName ~ (op('=') *> inBraces(list0(constructorDeclaration)))).map((name, constructors) => Declaration.DataTypeDefinition(TypeID(name), constructors))
 
   val program: P0[Program] =
     whitespaces0 *> declaration.rep0.map(Program.apply) <* P.end
